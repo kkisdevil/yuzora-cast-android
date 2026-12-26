@@ -22,6 +22,88 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Apply YuZora Cast branding & TV tuning
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          from PIL import Image, ImageDraw, ImageFont
+
+          root = Path(".")
+          # 1. Rebrand visible strings in default strings.xml
+          s_path = root / "app/src/main/res/values/strings.xml"
+          if s_path.is_file():
+              txt = s_path.read_text(encoding="utf-8")
+              txt = txt.replace("Moonlight", "YuZora Cast")
+              s_path.write_text(txt, encoding="utf-8")
+
+          # 2. Tune default bitrate/video settings slightly for crisp 720p60 Wi-Fi TV extend
+          pc_path = root / "app/src/main/java/com/limelight/preferences/PreferenceConfiguration.java"
+          if pc_path.is_file():
+              ptxt = pc_path.read_text(encoding="utf-8")
+              # Ensure default resolution is 1280x720 and fps is 60
+              ptxt = re.sub(r'DEFAULT_RESOLUTION\s*=\s*"[^"]+"', 'DEFAULT_RESOLUTION = "1280x720"', ptxt)
+              ptxt = re.sub(r'DEFAULT_FPS\s*=\s*"[^"]+"', 'DEFAULT_FPS = "60"', ptxt)
+              pc_path.write_text(ptxt, encoding="utf-8")
+
+          # 3. Generate custom YuZora Cast TV banner & icons
+          def font(sz):
+              for p in (
+                  "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                  "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+              ):
+                  if Path(p).is_file():
+                      return ImageFont.truetype(p, sz)
+              return ImageFont.load_default()
+
+          # TV Leanback banner (320x180)
+          w, h = 320, 180
+          banner = Image.new("RGB", (w, h), (10, 14, 24))
+          d = ImageDraw.Draw(banner)
+          for y in range(h):
+              t = y / h
+              d.line([(0, y), (w, y)], fill=(int(10 + 10 * t), int(18 + 20 * t), int(34 + 30 * t)))
+          d.rounded_rectangle([14, 14, w - 14, h - 14], radius=22, outline=(56, 189, 248), width=3)
+          d.rounded_rectangle([38, 60, 92, 102], radius=8, outline=(125, 211, 252), width=4)
+          d.rounded_rectangle([54, 78, 108, 120], radius=8, fill=(14, 28, 48), outline=(56, 189, 248), width=4)
+          for rad in (10, 19, 28):
+              d.arc([62 - rad, 112 - rad, 62 + rad, 112 + rad], start=270, end=360, fill=(56, 189, 248), width=3)
+          d.ellipse([60, 108, 67, 115], fill=(186, 230, 253))
+          d.text((126, 62), "YuZora", font=font(32), fill=(241, 245, 249))
+          d.text((128, 100), "CAST", font=font(20), fill=(56, 189, 248))
+          d.text((196, 105), "• EXTEND", font=font(12), fill=(148, 163, 184))
+          banner_path = root / "app/src/main/res/drawable-xhdpi/atv_banner.png"
+          banner_path.parent.mkdir(parents=True, exist_ok=True)
+          banner.save(banner_path)
+
+          # Icon 512x512 + mipmap densities
+          s = 512
+          icon = Image.new("RGBA", (s, s), (10, 16, 28, 255))
+          di = ImageDraw.Draw(icon)
+          for y in range(s):
+              t = y / s
+              di.line([(0, y), (s, y)], fill=(int(10 + 8 * t), int(20 + 26 * t), int(40 + 36 * t), 255))
+          di.rounded_rectangle([28, 28, s - 28, s - 28], radius=96, outline=(56, 189, 248, 220), width=12)
+          di.rounded_rectangle([108, 152, 336, 304], radius=26, outline=(125, 211, 252, 255), width=18)
+          di.rounded_rectangle([176, 218, 404, 370], radius=26, fill=(12, 26, 46, 255), outline=(56, 189, 248, 255), width=18)
+          for rad in (36, 70, 104):
+              di.arc([206 - rad, 340 - rad, 206 + rad, 340 + rad], start=270, end=360, fill=(56, 189, 248, 255), width=12)
+          di.ellipse([194, 326, 220, 352], fill=(224, 242, 254, 255))
+
+          app_icon = root / "app/src/main/res/drawable/app_icon.png"
+          if app_icon.parent.is_dir():
+              icon.save(app_icon)
+          for density, px in [("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)]:
+              d_dir = root / f"app/src/main/res/mipmap-{density}"
+              if d_dir.is_dir():
+                  icon.resize((px, px), Image.LANCZOS).save(d_dir / "ic_launcher.png")
+                  fg = d_dir / "ic_launcher_foreground.png"
+                  if fg.is_file():
+                      icon.resize((fg_sz := Image.open(fg).size[0], fg_sz), Image.LANCZOS).save(fg)
+          print("YUZORA_CAST_BRANDING_APPLIED")
+          PY
+
       - name: Set up JDK
         uses: actions/setup-java@v6
         with:
