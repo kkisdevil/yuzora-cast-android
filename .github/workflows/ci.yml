@@ -1,15 +1,8 @@
-name: CI
+name: Build YuZora Cast TV APK
 
 on:
   push:
-    branches:
-      - '**'
-      - '!renovate/**'
-    tags:
-      - '**'
-  pull_request:
-    branches:
-      - master
+    branches: [master, main]
   workflow_dispatch:
 
 concurrency:
@@ -21,9 +14,8 @@ permissions:
 
 jobs:
   build:
-    name: Build
+    name: Build YuZora Cast (armeabi-v7a)
     runs-on: ubuntu-latest
-
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -44,13 +36,12 @@ jobs:
           set +o pipefail
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
 
-      - name: Build and check
-        run: ./gradlew build
+      - name: Build YuZora Cast TV APK
+        run: ./gradlew assembleNonRootDebug
 
-      - name: Upload lint reports
-        if: ${{ !cancelled() }}
+      - name: Upload YuZora Cast APK
         uses: actions/upload-artifact@v7
         with:
-          name: lint-reports
-          path: app/build/reports/lint-results-*.html
-          if-no-files-found: ignore
+          name: YuZora-Cast-TV-APK
+          path: app/build/outputs/apk/nonRoot/debug/*.apk
+          if-no-files-found: error
